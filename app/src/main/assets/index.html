@@ -439,6 +439,32 @@ function lessonCheck(index,value) {
   record[index]={answer:value,correct:matches};
   save();
 }
+
+function finalLessonItems(pack){
+ const [bad,good,tr,why]=pack.E[0], [bad2,good2,tr2,why2]=pack.E[1];
+ const f=pack.F.filter(x=>x[1]&&x[2]);
+ return [ ['Mantığı açıkla', 'Bu cümle neden yanlış? '+bad2, why2, 'Doğru biçim: '+good2, true], ['Hatayı düzelt',bad,good,why,false], [...pack.Q[0],false], ...[f[0],f[f.length-1]].map(([pattern,en,tr])=>['İngilizceye çevir',tr,en,pattern,true]) ];
+}
+function finalLessonExam(pack){
+ const record=saved.finalGrammarExam?.[key()];
+ const items=finalLessonItems(pack);
+ return `<p>Örnekleri kapat ve yardım almadan cevapla. Açıklama ve çeviri sorularında örnek cevapla karşılaştırarak kendin değerlendir.</p><form onsubmit="event.preventDefault();finalLessonSubmit(this)">${items.map(([kind,prompt],i)=>`<article><h4>${i+1}. ${E(kind)}</h4><p>${E(prompt)}</p><textarea required rows="2" name="exam${i}" autocomplete="off">${E(record?.answers?.[i]||'')}</textarea></article>`).join('')}<button class="primary">Sınavı bitir</button></form><div id="final-exam-result" aria-live="polite">${record?finalLessonResults(record,items):''}</div>`;
+}
+function finalLessonResults(record,items){
+ const pending=record.marks.filter(x=>x===null).length, score=record.marks.filter(x=>x===true).length;
+ return `<h3>${score}/5 doğru${pending?' · '+pending+' öz değerlendirme bekliyor':''}</h3><p>${pending?'Açık uçlu cevaplarını değerlendir.':score>=4?'Başarılı. Sonraki derse geçebilirsin.':'Yanlışlarını tekrar çalış ve sınavı yeniden çöz.'}</p>${items.map(([kind,prompt,model,reason,manual],i)=>`<article><strong>${i+1}. ${E(kind)}</strong><p>Senin cevabın: ${E(record.answers[i])}</p><p>Örnek cevap: ${E(model.split('~')[0])}</p><p>${E(reason)}</p><p>${record.marks[i]===null?'Değerlendirme bekliyor':record.marks[i]?'Doğru':'Tekrar çalış'}</p>${manual||record.marks[i]!==true?`<button type="button" onclick="finalLessonMark(${i},true)">Anlam ve yapı doğru</button><button type="button" onclick="finalLessonMark(${i},false)">Yanlış / eksik</button>`:''}</article>`).join('')}`;
+}
+function finalLessonSubmit(form){
+ const items=finalLessonItems(lessonPacks[key()]);
+ const answers=items.map((_,i)=>form.elements['exam'+i].value.trim());
+ if(answers.some(x=>!x))return;
+ const marks=items.map(([, ,model,,manual],i)=>manual?null:model.split('~').some(m=>lessonNorm(m)===lessonNorm(answers[i])));
+ const record={answers,marks}; (saved.finalGrammarExam ||= {})[key()]=record;save();
+ document.getElementById('final-exam-result').innerHTML=finalLessonResults(record,items);
+}
+function finalLessonMark(i,value){const record=saved.finalGrammarExam[key()];record.marks[i]=value;save();document.getElementById('final-exam-result').innerHTML=finalLessonResults(record,finalLessonItems(lessonPacks[key()]));}
+function guidedLesson(pack){return `<p>Her örnekte önce Türkçe anlamı oku. İngilizcesini sesli kur, ardından örneği aç ve kendi cümlenle karşılaştır. Yapı etiketine dikkat et.</p>${pack.F.map(([pattern,en,tr],i)=>`<article><strong>${i+1}. ${E(pattern)}</strong><p>${E(tr)}</p>${lessonCard('İngilizce örneği göster',lessonPair(en,tr))}</article>`).join('')}<h4>Yapıyı kendi hayatına taşı</h4><p>Bir örnekteki kişi, yer veya zaman bilgisini değiştir. Anlam değiştiğinde fiil veya yardımcı fiilin de değişmesi gerekip gerekmediğini kontrol et.</p>`;}
+
 function lessonWorkbench() {
   const pack=lessonPacks[key()];
   if(!pack)return '';
@@ -454,9 +480,9 @@ function lessonWorkbench() {
     <p id="expanded-result-${i}" class="lesson-why" aria-live="polite"></p>
     ${lessonCard('Örnek cevabı ve gerekçeyi aç',`<p lang="en">${E(answers.split('~')[0])}</p><p>${E(why)}</p>`)}</article>`).join('');
   return `<div class="lesson-workbench"><h3>Ayrıntılı ders</h3>${lessonCard('Konunun mantığı ve kullanım alanları',logic,true)}
-    ${lessonCard('Cümleyi adım adım kur',forms)}${lessonCard('Sık yapılan hatalar',errors)}
+    ${lessonCard('Cümleyi adım adım kur',forms)}${lessonCard('Türkçeden İngilizceye aktif hatırlama',guidedLesson(pack))}${lessonCard('Sık yapılan hatalar',errors)}
     ${lessonCard('Günlük kalıplar',chunks)}${lessonCard('Üç cümle büyütme çalışması',growth)}
-    ${lessonCard('Konuşma örnekleri',dialogues)}${lessonCard(lessonPracticeItems(pack).length+' alıştırma',quiz)}</div>`;
+    ${lessonCard('Konuşma örnekleri',dialogues)}${lessonCard(lessonPracticeItems(pack).length+' alıştırma',quiz)}${lessonCard('Ders sonu sınavı · 5 soru',finalLessonExam(pack))}</div>`;
 }
 
 settingsApply();render();
